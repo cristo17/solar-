@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sistema Solar Interactivo ❤️</title>
+<style>
+  body { margin:0; overflow:hidden; background:black; font-family:Arial, sans-serif;}
+  #mensaje {
+    position:absolute;
+    top:20px;
+    width:100%;
+    text-align:center;
+    font-size:24px;
+    color:white;
+    z-index:10;
+  }
+  canvas { display:block; touch-action: none; }
+  /* Overlay para imagen completa con zoom desde planeta */
+  #overlay {
+    position: fixed;
+    top:0;
+    left:0;
+    width:100%;
+    height:100%;
+    background: rgba(0,0,0,0.9);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity:0;
+    pointer-events:none;
+    z-index:20;
+  }
+  #overlay img {
+    max-width: 90%;
+    max-height: 90%;
+    border-radius: 20px;
+    position: absolute;
+    transition: transform 0.5s ease, top 0.5s ease, left 0.5s ease;
+  }
+  #overlay.show {
+    opacity:1;
+    pointer-events:auto;
+  }
+</style>
+</head>
+<body>
+<div id="mensaje">Eres el centro de mi universo ❤️</div>
+<canvas id="solar"></canvas>
+
+<!-- Overlay de imagen completa -->
+<div id="overlay"><img id="overlayImg" src=""></div>
+
+<script>
+const canvas = document.getElementById('solar');
+const ctx = canvas.getContext('2d');
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+const centerX = canvas.width/2;
+const centerY = canvas.height/2;
+
+// Sol fijo
+const sun = {x:centerX, y:centerY, radius:70};
+
+// Imágenes de planetas (30.jpg hasta 38.jpg)
+const planetImages = [];
+for(let i=30;i<=38;i++){
+    const img = new Image();
+    img.src = `${i}.jpg`; 
+    planetImages.push(img);
+}
+
+// Generar planetas sin colisión
+function generarPlaneta(prevPlanetas, index){
+    let safe = false;
+    let planet;
+    while(!safe){
+        const distance = 80 + Math.random()*600;
+        const angle = Math.random()*Math.PI*2;
+        const radius = 20 + Math.random()*20;
+        const speed = 0.0005 + Math.random()*0.003;
+        planet = {
+            radius: radius,
+            distance: distance,
+            angle: angle,
+            speed: speed,
+            displayRadius: radius,
+            img: planetImages[index % planetImages.length],
+            mensaje:`Planeta ${index+1}: especial 💫`
+        };
+        safe = true;
+        for(const p of prevPlanetas){
+            const minDist = planet.radius + p.radius + 20;
+            const dx = Math.cos(planet.angle)*planet.distance - Math.cos(p.angle)*p.distance;
+            const dy = Math.sin(planet.angle)*planet.distance/4 - Math.sin(p.angle)*p.distance/4;
+            const dist = Math.sqrt(dx*dx + dy*dy);
+            if(dist < minDist){
+                safe = false;
+                break;
+            }
+        }
+    }
+    return planet;
+}
+
+// 15 planetas
+const planetas = [];
+for(let i=0;i<15;i++){
+    const p = generarPlaneta(planetas, i+30);
+    p.nombre = 'Planeta '+(i+1);
+    planetas.push(p);
+}
+
+// Estrellas con parpadeo
+const estrellas = [];
+for(let i=0;i<300;i++){
+    estrellas.push({
+        x: Math.random()*canvas.width,
+        y: Math.random()*canvas.height,
+        baseSize: Math.random()*2 + 0.5,
+        alpha: Math.random()*0.5 + 0.5,
+        speed: Math.random()*0.03 + 0.01,
+        offset: Math.random()*100
+    });
+}
+
+// Rotación interactiva
+let rotation = 0;
+let isDragging = false;
+let lastX = 0;
+canvas.addEventListener('mousedown', e => { isDragging=true; lastX=e.clientX; });
+canvas.addEventListener('mouseup', e => { isDragging=false; });
+canvas.addEventListener('mousemove', e => { if(isDragging){ rotation += (e.clientX-lastX)*0.002; lastX=e.clientX; }});
+canvas.addEventListener('touchstart', e => { isDragging=true; lastX=e.touches[0].clientX; });
+canvas.addEventListener('touchend', e => { isDragging=false; });
+canvas.addEventListener('touchmove', e => { if(isDragging){ rotation += (e.touches[0].clientX-lastX)*0.002; lastX=e.touches[0].clientX; }});
+
+// Dibujar planeta circular
+function drawPlanet(p){
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.displayRadius, 0, Math.PI*2);
+    ctx.closePath();
+    ctx.clip();
+    ctx.drawImage(p.img, p.x - p.displayRadius, p.y - p.displayRadius, p.displayRadius*2, p.displayRadius*2);
+    ctx.restore();
+}
+
+function animate() {
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    const time = Date.now() * 0.001;
+
+    // Estrellas
+    estrellas.forEach(s => {
+        const alpha = s.alpha + 0.4 * Math.sin(time*2*Math.PI*s.speed + s.offset);
+        const size = s.baseSize + 0.5*Math.sin(time*2*Math.PI*s.speed + s.offset);
+        ctx.fillStyle = `rgba(255,255,255,${Math.max(0,Math.min(1,alpha))})`;
+        ctx.fillRect(s.x, s.y, size, size);
+    });
+
+    // Planetas orbitando
+    planetas.forEach(p => { p.angle += p.speed; });
+
+    const detras = [], delante = [];
+    planetas.forEach(p=>{
+        const x = sun.x + Math.cos(p.angle+rotation)*p.distance;
+        const y = sun.y + Math.sin(p.angle+rotation)*p.distance/4;
+        const scale = 0.7 + 0.3*(1 - Math.cos(p.angle+rotation));
+        const radius = p.radius*scale;
+        p.x = x; p.y = y; p.displayRadius = radius;
+        if(Math.cos(p.angle+rotation) < 0) detras.push(p);
+        else delante.push(p);
+    });
+
+    // Planetas detrás
+    detras.forEach(drawPlanet);
+
+    // Sol pulsante
+    const sunRadiusAnim = sun.radius * (1 + 0.03 * Math.sin(time));
+    const gradient = ctx.createRadialGradient(sun.x, sun.y, sunRadiusAnim*0.6, sun.x, sun.y, sunRadiusAnim*1.5);
+    gradient.addColorStop(0, 'rgba(255,255,200,1)');
+    gradient.addColorStop(0.5, 'rgba(255,200,100,0.5)');
+    gradient.addColorStop(1, 'rgba(255,150,50,0.1)');
+    ctx.beginPath();
+    ctx.arc(sun.x, sun.y, sunRadiusAnim*1.5, 0, Math.PI*2);
+    ctx.fillStyle = gradient;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(sun.x, sun.y, sunRadiusAnim, 0, Math.PI*2);
+    ctx.fillStyle = 'orange';
+    ctx.fill();
+
+    // Planetas delante
+    delante.forEach(drawPlanet);
+
+    requestAnimationFrame(animate);
+}
+animate();
+
+// Overlay para imagen completa
+const overlay = document.getElementById('overlay');
+const overlayImg = document.getElementById('overlayImg');
+
+function mostrarImagen(p){
+    // Obtener posición inicial del planeta
+    const rect = canvas.getBoundingClientRect();
+    const startX = rect.left + p.x - p.displayRadius;
+    const startY = rect.top + p.y - p.displayRadius;
+
+    overlayImg.src = p.img.src;
+    overlayImg.style.left = startX + "px";
+    overlayImg.style.top = startY + "px";
+    overlayImg.style.transform = "scale(0.1)";
+    overlay.classList.add('show');
+
+    // Animar a centro de la pantalla y tamaño grande
+    setTimeout(()=>{
+        overlayImg.style.left = "50%";
+        overlayImg.style.top = "50%";
+        overlayImg.style.transform = "translate(-50%,-50%) scale(1)";
+    }, 20);
+}
+
+// Cerrar overlay al hacer click
+overlay.addEventListener('click', ()=>{
+    // Animar hacia planeta antes de cerrar
+    overlayImg.style.transform = "scale(0.1)";
+    setTimeout(()=> overlay.classList.remove('show'), 500);
+});
+
+// Detectar click en planetas
+canvas.addEventListener('click', e=>{
+    const rect = canvas.getBoundingClientRect();
+    const mouseX = e.clientX - rect.left;
+    const mouseY = e.clientY - rect.top;
+    planetas.forEach(p=>{
+        const dx = mouseX - p.x;
+        const dy = mouseY - p.y;
+        if(Math.sqrt(dx*dx+dy*dy) < p.displayRadius){
+            document.getElementById('mensaje').innerText = p.mensaje;
+            mostrarImagen(p);
+        }
+    });
+});
+
+// Ajuste de ventana
+window.addEventListener('resize', ()=>{
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+});
+</script>
+</body>
+</html>
